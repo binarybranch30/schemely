@@ -1,11 +1,33 @@
+import os
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import OperationalError
 
 from app.api.routes import router
 
-app = FastAPI(title="Schemely", version="1.0.0", description="Sample scheme catalog and illustrative eligibility matching.")
+DEFAULT_CORS_ORIGINS = "http://127.0.0.1:3000,http://localhost:3000"
+
+
+def allowed_origins() -> list[str]:
+    raw = os.getenv("CORS_ORIGINS", DEFAULT_CORS_ORIGINS)
+    return [origin.strip().rstrip("/") for origin in raw.split(",") if origin.strip()]
+
+
+app = FastAPI(
+    title="Schemely",
+    version="2.0.0",
+    description="Sample scheme catalog and illustrative eligibility matching.",
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
+)
 app.include_router(router)
 
 

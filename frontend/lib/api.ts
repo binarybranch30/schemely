@@ -7,7 +7,8 @@ export type Status = keyof typeof statuses;
 export type Match = { scheme: Scheme; status: Status; checks: { field: string; outcome: "pass" | "fail" | "missing"; explanation: string }[] };
 export type Results = { items: Match[]; counts: Record<Status, number>; categories: Record<string, number> };
 
-export const backend = () => process.env.BACKEND_URL || "http://127.0.0.1:8000";
+export const backend = () =>
+  (process.env.BACKEND_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }

@@ -1,3 +1,11 @@
-import Link from "next/link";
-import { Blank } from "@/components/catalog";
-export default function NotFound() { return <div className="wrap section"><Blank title="Page not found"><Link className="text-link" href="/schemes">Browse schemes</Link></Blank></div>; }
+import { NotFoundState } from "@/components/states";
+
+export default function NotFound() {
+  return (
+    <div className="py-section-sm md:py-section-lg">
+      <div className="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl">
+        <NotFoundState />
+      </div>
+    </div>
+  );
+}

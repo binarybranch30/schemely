@@ -1,6 +1,17 @@
 "use client";
-import { Blank } from "@/components/catalog";
-import { Button } from "@/components/ui/button";
+
+import { ServiceErrorState } from "@/components/states";
+
 export default function ErrorPage({ reset }: { reset: () => void }) {
-  return <div className="wrap section"><Blank title="This page could not load"><Button onClick={reset} variant="outline">Try again</Button></Blank></div>;
+  return (
+    <div className="py-section-sm md:py-section-lg">
+      <div className="max-w-7xl mx-auto px-gutter-md md:px-gutter-xl">
+        <ServiceErrorState
+          title="Unable to reach scheme service"
+          description="This page could not load right now. Please try again in a moment."
+          onRetry={reset}
+        />
+      </div>
+    </div>
+  );
 }
