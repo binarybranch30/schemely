@@ -2,6 +2,27 @@ import { backend } from "@/lib/api";
 
 type Context = { params: Promise<{ path: string[] }> };
 
+const MAX_JSON_BODY = 256 * 1024;
+const MAX_UPLOAD_BODY = 5 * 1024 * 1024 + 64 * 1024;
+
+async function readLimited(request: Request, limit: number) {
+  if (Number(request.headers.get("content-length")) > limit) return null;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = request.body?.getReader();
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new Blob(chunks as BlobPart[]).arrayBuffer();
+}
+
 async function proxy(request: Request, { params }: Context) {
   const path = (await params).path.map(encodeURIComponent).join("/");
   const url = new URL(request.url);
@@ -26,15 +47,31 @@ async function proxy(request: Request, { params }: Context) {
     if (customGeminiKey && path.startsWith("voice/")) {
       headers["x-gemini-key"] = customGeminiKey;
     }
+    // Vercel sets x-real-ip itself; elsewhere a visitor could forge it.
+    const visitor = process.env.VERCEL ? request.headers.get("x-real-ip") : null;
+    const proxySecret = process.env.PROXY_SHARED_SECRET?.trim();
+    if (visitor && proxySecret && path.startsWith("voice/")) {
+      headers["x-client-ip"] = visitor;
+      headers["x-proxy-secret"] = proxySecret;
+    }
     let body: BodyInit | undefined;
 
-    if (isProfile || (isVoicePost && !isMultipart)) {
-      headers["Content-Type"] = "application/json";
-      body = await request.text();
-    } else if (isMultipart) {
-      const contentType = request.headers.get("content-type");
+    if (isProfile || isVoicePost) {
+      const payload = await readLimited(
+        request,
+        isMultipart ? MAX_UPLOAD_BODY : MAX_JSON_BODY
+      );
+      if (!payload) {
+        return Response.json(
+          { detail: "The request is too large." },
+          { status: 413 }
+        );
+      }
+      body = payload;
+      const contentType = isMultipart
+        ? request.headers.get("content-type")
+        : "application/json";
       if (contentType) headers["Content-Type"] = contentType;
-      body = await request.arrayBuffer();
     }
 
     const timeoutMs = isVoicePost ? 30000 : 10000;

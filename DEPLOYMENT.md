@@ -36,6 +36,7 @@ This guide describes how to deploy Schemely publicly using **Vercel** (Next.js f
 3. Set environment variables on the backend service:
    - `DATABASE_URL`: reference `${{Postgres.DATABASE_URL}}` (the backend normalizes `postgres://` and `postgresql://` to `postgresql+psycopg://` automatically).
    - `CORS_ORIGINS`: your Vercel production URL.
+   - `PROXY_SHARED_SECRET`: a long random value, reused on Vercel in Step 2.
 4. Generate a public domain in Railway Networking settings and test `https://<your-railway-domain>/api/health`.
 
 ---
@@ -46,6 +47,7 @@ This guide describes how to deploy Schemely publicly using **Vercel** (Next.js f
 2. Set **Root Directory** to `frontend`.
 3. Add Environment Variable (Production & Preview):
    - `BACKEND_URL` = `https://<your-deployed-backend-domain>` *(no trailing slash)*
+   - `PROXY_SHARED_SECRET` = the same value as on the backend (Render generates one; copy it from the service's Environment tab)
 4. Deploy. Vercel runs `npm run build` and serves the Next.js app over HTTPS.
 5. Copy your Vercel production URL (e.g. `https://schemely.vercel.app`) and add it to `CORS_ORIGINS` in your Render/Railway backend environment variables.
 

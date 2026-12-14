@@ -259,13 +259,18 @@ LOCALIZED_ASK: dict[str, dict[str, str]] = {
 }
 
 
+# Whole words only: "मी" also occurs inside Hindi words such as "जमीन".
+MARATHI_WORDS = {"मी", "मला", "माझा", "माझी", "माझे", "माझं", "तुम्ही", "आहे", "आहेत"}
+
+
 def detect_script_language(text: str, preferred: str = "en") -> str:
     for lang_code, start, end in SCRIPT_RANGES:
         if any(start <= ord(ch) <= end for ch in text):
             # Marathi vs Hindi share Devanagari; preserve mr if user selected mr or used Marathi terms
             if lang_code == "hi" and (
                 preferred == "mr"
-                or any(w in text for w in ("शेतकरी", "तुम्ही", "राज्य", "उत्पन्न", "माझं", "मी"))
+                or "शेतकर" in text
+                or not MARATHI_WORDS.isdisjoint(re.split(r"[\s।,.?!;:]+", text))
             ):
                 return "mr"
             return lang_code
@@ -292,6 +297,11 @@ def _extract_name(text: str) -> str | None:
     return None
 
 
+def _scaled_amount(digits: str, multiplier: int) -> int | None:
+    amount = float(digits) * multiplier
+    return int(amount) if amount <= 1_000_000_000 else None
+
+
 def _extract_number_amount(text: str) -> int | None:
     lower = text.lower().replace(",", "")
     # Explicit lakh / lac / crore / thousand patterns near income cues
@@ -299,14 +309,14 @@ def _extract_number_amount(text: str) -> int | None:
         r"(\d+(?:\.\d+)?)\s*(?:lakh|lakhs|lac|lacs|लाख|లక్ష|లక్షలు)\b", lower
     )
     if lakh_match:
-        return int(float(lakh_match.group(1)) * 100_000)
+        return _scaled_amount(lakh_match.group(1), 100_000)
 
     k_match = re.search(
         r"(?:income|aay|aadayam|earning|salary|earn|Rs\.?|INR|₹|रुपये|आदాయం|आय)[^\d]{0,20}(\d+(?:\.\d+)?)\s*(?:k|thousand|hazaar|hazar|हजार|వేలు)\b",
         lower,
     )
     if k_match:
-        return int(float(k_match.group(1)) * 1_000)
+        return _scaled_amount(k_match.group(1), 1_000)
 
     plain_match = re.search(
         r"(?:income|aay|aadayam|earning|salary|earn|annual(?:ly)?|rupees|inr|rs\.?|₹|आय|ఆదాయం)\D{0,24}(\d{4,9})\b",
@@ -551,6 +561,8 @@ async def run_conversation_turn(
     existing_profile: dict[str, Any],
     confirmed: bool,
 ) -> ConverseResponse:
+    # The profile comes from the browser and is later placed in provider prompts.
+    existing_profile = validate_profile_dict(existing_profile)
     detected_lang = detect_script_language(message, preferred=language)
     reply_lang_spec = resolve_language(language or detected_lang)
     reply_lang = reply_lang_spec.code

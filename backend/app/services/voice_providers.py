@@ -22,12 +22,18 @@ class SlidingWindowLimiter:
         self.max_requests = max_requests
         self.window_seconds = window_seconds
         self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self._next_sweep = 0.0
         self._lock = asyncio.Lock()
 
     async def allow(self, key: str) -> bool:
         now = time.monotonic()
         cutoff = now - self.window_seconds
         async with self._lock:
+            if now >= self._next_sweep:
+                # Forget idle callers so the table cannot grow without bound.
+                for idle in [k for k, hits in self._hits.items() if not hits or hits[-1] < cutoff]:
+                    del self._hits[idle]
+                self._next_sweep = now + self.window_seconds
             bucket = self._hits[key]
             while bucket and bucket[0] < cutoff:
                 bucket.popleft()

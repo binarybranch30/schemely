@@ -1,3 +1,5 @@
+import logging
+import os
 from typing import Annotated
 
 import httpx
@@ -6,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.core.languages import SUPPORTED_LANGUAGES, resolve_language
+from app.core.security import MAX_AUDIO_BYTES, client_key
 from app.schemas.voice import (
     ConverseRequest,
     ConverseResponse,
@@ -19,19 +22,17 @@ from app.services.voice_providers import SlidingWindowLimiter, get_voice_provide
 voice_router = APIRouter(prefix="/api/voice", tags=["voice"])
 DB = Annotated[Session, Depends(get_db)]
 
+logger = logging.getLogger(__name__)
+
 _limiter = SlidingWindowLimiter(max_requests=40, window_seconds=60)
-MAX_AUDIO_BYTES = 5 * 1024 * 1024  # 5 MB upload ceiling
-
-
-def _client_key(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+# Caps total provider spend even when many addresses take part.
+_global_limiter = SlidingWindowLimiter(
+    max_requests=int(os.getenv("VOICE_GLOBAL_LIMIT_PER_MINUTE", "300")), window_seconds=60
+)
 
 
 async def _enforce_rate_limit(request: Request) -> None:
-    if not await _limiter.allow(_client_key(request)):
+    if not await _limiter.allow(client_key(request)) or not await _global_limiter.allow("all"):
         raise HTTPException(
             status_code=429,
             detail="Too many voice assistant requests. Please wait a moment and try again.",
@@ -92,14 +93,8 @@ async def transcribe_audio(
         return TranscribeResponse(**result)
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
-        err_msg = ""
-        try:
-            err_msg = (
-                exc.response.json().get("error", {}).get("message", "") or ""
-            )[:120]
-        except Exception:
-            err_msg = ""
-        hint = f" ({err_msg})" if err_msg else ""
+        # Provider messages can name the operator's account, so they go to the log only.
+        logger.warning("Speech provider %s returned HTTP %s: %.300s", provider.name, code, exc.response.text)
         return TranscribeResponse(
             transcript="",
             detected_language=resolve_language(
@@ -108,7 +103,7 @@ async def transcribe_audio(
             provider="fallback",
             mode=mode,
             fallback_recommended=True,
-            detail=f"Cloud speech returned HTTP {code}{hint}. Switching to browser mic / offline Whisper AI.",
+            detail=f"Cloud speech returned HTTP {code}. Switching to browser mic / offline Whisper AI.",
         )
     except Exception:
         return TranscribeResponse(

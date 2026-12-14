@@ -8,6 +8,7 @@ from sqlalchemy.exc import OperationalError
 
 from app.api.routes import router
 from app.api.voice_routes import voice_router
+from app.core.security import BodySizeLimitMiddleware
 
 DEFAULT_CORS_ORIGINS = "http://127.0.0.1:3000,http://localhost:3000"
 
@@ -22,6 +23,7 @@ app = FastAPI(
     version="2.0.0",
     description="Sample scheme catalog and illustrative eligibility matching.",
 )
+app.add_middleware(BodySizeLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins(),
